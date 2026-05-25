@@ -1,7 +1,6 @@
 package com.tiendafriki.devoluciones.controller;
 
 import java.util.List;
-import java.util.Optional;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -15,7 +14,7 @@ import jakarta.validation.Valid;
 @RequestMapping("/devoluciones")
 public class DevolucionController {
 
-    // Inyección del service en el constructor de con
+    // === INYECCIÓN DEL SERVICE === //
 
     private DevolucionService service;
 
@@ -23,100 +22,66 @@ public class DevolucionController {
 
         this.service = service;
     }
-    
 
-    // === GET: LISTAR === //
+
+    // === GET: LISTAR DEVOLUCIONES === //
 
     @GetMapping("/listar")
-    public ResponseEntity<?> listar(){
+    public List<DevolucionResponseDTO> listar(){
 
-        List<DevolucionResponseDTO> devoluciones = service.listar();
-
-        if (devoluciones.isEmpty()) {
-
-            return ResponseEntity.status(404).body("No hay devoluciones registradas [X_X]");
-        }
-
-        return ResponseEntity.ok(devoluciones);
+        return service.listar();
     }
 
-    // -- GET: BUSCAR POR ID -- //
+
+    // === GET: BUSCAR POR ID === //
 
     @GetMapping("/buscarId/{id}")
-    public ResponseEntity<?> buscarPorId(@PathVariable Integer id) {
+    public DevolucionResponseDTO buscarPorId(
+            @PathVariable Integer id) {
 
-        Optional<DevolucionResponseDTO> devolucion = service.buscarPorId(id);
-
-        if (devolucion.isEmpty()) {
-
-            return ResponseEntity.status(404).body("[ERROR] Devolucion no encontrada [X_X]");
-        }
-
-        return ResponseEntity.ok(devolucion);
+        return service.buscarPorId(id);
     }
 
-    
-    // == GET: BUSCAR POR ID DE PEDIDO == //
+
+    // === GET: BUSCAR POR ID DE PEDIDO === //
 
     @GetMapping("/buscarPorIdPedido/{id}")
-    public ResponseEntity<?>  buscarPorIdPedido(@PathVariable Integer id) {
+    public DevolucionResponseDTO buscarPorIdPedido(
+            @PathVariable Integer id) {
 
-        Optional<DevolucionResponseDTO> devolucion = service.buscarPorIdPedido(id);
-
-        if (devolucion.isEmpty()) {
-
-            return ResponseEntity.status(404).body("[ERROR] Devolucion del pedido no encontrado [X_X]");
-        }
-
-        return ResponseEntity.ok(devolucion);
+        return service.buscarPorIdPedido(id);
     }
 
 
-    // === POST: CREAR DEVOLUCION === //
+    // === POST: CREAR DEVOLUCIÓN === //
 
     @PostMapping("/crear")
-    public ResponseEntity<?> crear(@Valid @RequestBody DevolucionRequestDTO dto){
-        
-        String mensaje = service.crear(dto);
+    public ResponseEntity<String> crear(
+            @Valid @RequestBody DevolucionRequestDTO dto){
 
-        if(mensaje.toLowerCase().contains("existe")){
-
-            return ResponseEntity.badRequest().body(mensaje);
-        }
-
-        return ResponseEntity.status(201).body(mensaje);
+        return ResponseEntity.status(201)
+                .body(service.crear(dto));
     }
+
 
     // === PUT: ACTUALIZAR ESTADO === //
 
     @PutMapping("/estado/{id}")
-    public ResponseEntity<?> actualizarEstado(@PathVariable Integer id, @Valid @RequestBody ActualizarEstadoDTO dto){
+    public String actualizarEstado(
+            @PathVariable Integer id,
+            @Valid @RequestBody ActualizarEstadoDTO dto){
 
-        String mensaje = service.actualizarEstado(id, dto);
-
-        if(mensaje.toLowerCase().contains("no encontrada")){
-
-            return ResponseEntity.status(404).body(mensaje);
-        }
-
-        return ResponseEntity.ok(mensaje);
+        return service.actualizarEstado(id, dto);
     }
 
-    // -- DELETE: ELIMINAR DEVOLUCION -- //
+
+    // === DELETE: ELIMINAR DEVOLUCIÓN === //
 
     @DeleteMapping("/eliminar/{id}")
-    public ResponseEntity<?> Eliminar(@PathVariable Integer id) {
-        
-        String mensaje = service.eliminar(id);
+    public String eliminar(
+            @PathVariable Integer id) {
 
-        if (mensaje.toLowerCase().contains("no encontrado") ||
-            mensaje.toLowerCase().contains("no encontrada")) {
-
-            return ResponseEntity.status(404).body(mensaje);
-        }
-        
-        return ResponseEntity.ok(mensaje);
-
+        return service.eliminar(id);
     }
 
 }

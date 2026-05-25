@@ -2,6 +2,7 @@ package com.tiendafriki.devoluciones.service;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 
 import org.springframework.stereotype.Service;
@@ -19,13 +20,14 @@ public class DevolucionService {
     private DevolucionRepository repository;
 
     public DevolucionService(DevolucionRepository repository) {
+
         this.repository = repository;
     }
 
-    // === CONVERTIR A DTO === //
+    // === CONVERTIR ENTITY -> RESPONSE DTO === //
 
-    // Este método sirve para convertir un objeto devolucion al formato de DTO de respuesta
-    // al usar los endpoints get
+    // Este método adapta el objeto Devolucion
+    // al formato de respuesta DTO
 
     private DevolucionResponseDTO convertirADTO(
             Devolucion devolucion){
@@ -41,9 +43,13 @@ public class DevolucionService {
         );
     }
 
-    // === (GET): LISTAR === //
+
+    // === GET: LISTAR DEVOLUCIONES === //
 
     public List<DevolucionResponseDTO> listar(){
+
+        // Retornamos lista vacía si no existen devoluciones.
+        // Esto es correcto en endpoints de listado.
 
         return repository.findAll()
                 .stream()
@@ -52,71 +58,126 @@ public class DevolucionService {
 
     }
 
-    // -- (GET): BUSCAR POR ID -- //
 
-    public Optional<DevolucionResponseDTO> buscarPorId(Integer id) {
+    // === GET: BUSCAR POR ID === //
 
-    return repository.findById(id)
-            .map(this::convertirADTO); // Convierte el producto encontrado a DTO
+    public DevolucionResponseDTO buscarPorId(Integer id) {
 
+        return repository.findById(id)
+
+                // Convertimos entity -> DTO
+
+                .map(this::convertirADTO)
+
+                // Si no existe, lanzamos excepción global
+
+                .orElseThrow(() ->
+
+                        new NoSuchElementException(
+                                "[ERROR] Devolución no encontrada [X_X] ..."
+                        )
+                );
     }
 
-    // == GET: OBTENER PAGO POR ID DE PEDIDO (CON DTO) == //
 
-    public Optional<DevolucionResponseDTO> buscarPorIdPedido(Integer id){
+    // === GET: BUSCAR POR ID DE PEDIDO === //
 
-        return repository.findByPedidoId(id)    // Buscar por id de pedido en la BD
-            .map(this::convertirADTO);  // Convierte cada pago a DTO mediante el método convertirADTO
+    public DevolucionResponseDTO buscarPorIdPedido(Integer id){
 
+        return repository.findByPedidoId(id)
+
+                .map(this::convertirADTO)
+
+                .orElseThrow(() ->
+
+                        new NoSuchElementException(
+                                "[ERROR] Devolución del pedido no encontrada [X_X] ..."
+                        )
+                );
     }
 
-    // === (POST): CREAR DEVOLUCIÓN === //
+
+    // === POST: CREAR DEVOLUCIÓN === //
 
     public String crear(DevolucionRequestDTO dto){
 
-        // Validamos que no exista otra devolución
-        // para el mismo pedido
+        // =====================================================
+        // VALIDAR DEVOLUCIÓN DUPLICADA
+        // =====================================================
 
-        Optional<Devolucion> existente = repository.findByPedidoId(dto.getPedidoId());
+        Optional<Devolucion> existente =
+                repository.findByPedidoId(dto.getPedidoId());
 
         if(existente.isPresent()){
 
-            return "[ERROR] Ya existe una devolución para este pedido";
+            throw new IllegalArgumentException(
+                    "[ERROR] Ya existe una devolución para este pedido [X_X] ..."
+            );
         }
 
-        // === REST TEMPLATE: CONEXIÓN CON PEDIDOS === //
+
+        // =====================================================
+        // REST TEMPLATE: CONEXIÓN CON PEDIDOS
+        // =====================================================
 
         RestTemplate restTemplate = new RestTemplate();
 
-        String url = "http://localhost:8085/pedidos/buscarId/" + dto.getPedidoId();
+        String url =
+                "http://localhost:8085/pedidos/buscarId/"
+                + dto.getPedidoId();
 
         try{
 
-            // Consultamos el pedido
+            // Consultamos pedido al microservicio pedidos
 
-            Pedido pedido = restTemplate.getForObject(url,Pedido.class);
+            Pedido pedido =
+                    restTemplate.getForObject(
+                            url,
+                            Pedido.class
+                    );
 
-            // Validamos que el pedido exista
+            // =====================================================
+            // VALIDAR EXISTENCIA DEL PEDIDO
+            // =====================================================
 
             if(pedido == null){
 
-                return "[ERROR] El pedido no existe [X_X]";
+                throw new NoSuchElementException(
+                        "[ERROR] El pedido no existe [X_X] ..."
+                );
             }
 
-            // El pedido debe estar PAGADO
-            // para permitir una devolución
+            // =====================================================
+            // VALIDAR QUE EL PEDIDO ESTÉ PAGADO
+            // =====================================================
 
-            if(!pedido.getEstado().equalsIgnoreCase("PAGADO")){
+            if(!pedido.getEstado()
+                    .equalsIgnoreCase("PAGADO")){
 
-                return "[ERROR] Solo se pueden devolver pedidos PAGADOS";
+                throw new IllegalArgumentException(
+                        "[ERROR] Solo se pueden devolver pedidos PAGADOS [X_X] ..."
+                );
             }
+
+        }catch(NoSuchElementException | IllegalArgumentException e){
+
+            // Re-lanzamos errores de negocio
+
+            throw e;
 
         }catch(Exception e){
 
-            return "[ERROR] Error al consultar pedidos [X_X]";
+            // Error real de conexión
+
+            throw new RuntimeException(
+                    "[ERROR] Error al consultar el microservicio pedidos [X_X] ..."
+            );
         }
 
-        // Creamos devolución
+
+        // =====================================================
+        // CREAR DEVOLUCIÓN
+        // =====================================================
 
         Devolucion devolucion = new Devolucion();
 
@@ -124,7 +185,7 @@ public class DevolucionService {
 
         devolucion.setMotivo(dto.getMotivo());
 
-        // Por defecto, el estado de devolucion quedara pendiente:
+        // Estado inicial automático
 
         devolucion.setEstado(EstadoDevolucion.PENDIENTE);
 
@@ -132,166 +193,174 @@ public class DevolucionService {
 
         repository.save(devolucion);
 
-        return "[+] Solicitud de devolución registrada";
+        return "[+] Solicitud de devolución registrada correctamente";
     }
 
-    // === (PUT): ACTUALIZAR ESTADO por parte del administrador === //
 
-    public String actualizarEstado(Integer id, ActualizarEstadoDTO nuevoEstadoDTO){
+    // === PUT: ACTUALIZAR ESTADO === //
 
-        // Buscamos la devolucion solicitada por id
+    public String actualizarEstado(
+            Integer id,
+            ActualizarEstadoDTO nuevoEstadoDTO){
 
-        Optional<Devolucion> devolucionOpt = repository.findById(id);
+        // =====================================================
+        // BUSCAR DEVOLUCIÓN
+        // =====================================================
 
-        // Si no existe la devolucion,
-        // se devuelve que no fue encontrada
+        Optional<Devolucion> devolucionOpt =
+                repository.findById(id);
 
         if(devolucionOpt.isEmpty()){
 
-            return "[ERROR] Devolución no encontrada [X_X]";
+            throw new NoSuchElementException(
+                    "[ERROR] Devolución no encontrada [X_X] ..."
+            );
         }
 
-        // En caso contrario,
-        // obtenemos los datos de la devolución
+        // Obtenemos devolución real
 
-        Devolucion devolucion = devolucionOpt.get();
-
-        // === NUEVO: OBTENER ESTADO ACTUAL Y NUEVO ESTADO === //
-
-        // Estado actual guardado en BD
-
-        EstadoDevolucion estadoActual = devolucion.getEstado();
-
-        // Nuevo estado enviado por el administrador
-
-        EstadoDevolucion nuevoEstado = nuevoEstadoDTO.getEstado();
+        Devolucion devolucion =
+                devolucionOpt.get();
 
         // =====================================================
-        // === VALIDACIÓN DE FLUJOS DE ESTADO ===
+        // ESTADO ACTUAL Y NUEVO ESTADO
         // =====================================================
 
-        // -------------------------------------------------
-        // PENDIENTE:
-        // solo puede pasar a:
-        // ACEPTADA o RECHAZADA
-        // -------------------------------------------------
+        EstadoDevolucion estadoActual =
+                devolucion.getEstado();
+
+        EstadoDevolucion nuevoEstado =
+                nuevoEstadoDTO.getEstado();
+
+        // =====================================================
+        // VALIDACIÓN DE FLUJOS
+        // =====================================================
+
+        // PENDIENTE -> ACEPTADA o RECHAZADA
 
         if(estadoActual == EstadoDevolucion.PENDIENTE){
 
             if(nuevoEstado != EstadoDevolucion.ACEPTADA &&
-            nuevoEstado != EstadoDevolucion.RECHAZADA){
+               nuevoEstado != EstadoDevolucion.RECHAZADA){
 
-                return "[ERROR] Una devolución PENDIENTE solo puede pasar a ACEPTADA o RECHAZADA [X_X]";
+                throw new IllegalArgumentException(
+                        "[ERROR] Una devolución PENDIENTE solo puede pasar a ACEPTADA o RECHAZADA [X_X] ..."
+                );
             }
         }
 
 
-        // -------------------------------------------------
-        // ACEPTADA:
-        // solo puede pasar a EN_PROCESO
-        // -------------------------------------------------
+        // ACEPTADA -> EN_PROCESO
 
         if(estadoActual == EstadoDevolucion.ACEPTADA){
 
             if(nuevoEstado != EstadoDevolucion.EN_PROCESO){
 
-                return "[ERROR] Una devolución ACEPTADA solo puede pasar a EN_PROCESO [X_X]";
+                throw new IllegalArgumentException(
+                        "[ERROR] Una devolución ACEPTADA solo puede pasar a EN_PROCESO [X_X] ..."
+                );
             }
         }
 
 
-        // -------------------------------------------------
-        // EN_PROCESO:
-        // solo puede pasar a COMPLETADA
-        // -------------------------------------------------
+        // EN_PROCESO -> COMPLETADA
 
         if(estadoActual == EstadoDevolucion.EN_PROCESO){
 
             if(nuevoEstado != EstadoDevolucion.COMPLETADA){
 
-                return "[ERROR] Una devolución EN_PROCESO solo puede pasar a COMPLETADA [X_X]";
+                throw new IllegalArgumentException(
+                        "[ERROR] Una devolución EN_PROCESO solo puede pasar a COMPLETADA [X_X] ..."
+                );
             }
         }
 
 
-        // -------------------------------------------------
-        // RECHAZADA:
-        // EXCEPCIÓN ADMINISTRATIVA
-        //
-        // Solo permitimos volver a ACEPTADA
-        // en caso de error humano
-        // -------------------------------------------------
+        // RECHAZADA -> ACEPTADA
 
         if(estadoActual == EstadoDevolucion.RECHAZADA){
 
             if(nuevoEstado != EstadoDevolucion.ACEPTADA){
 
-                return "[ERROR] Una devolución RECHAZADA solo puede cambiar a ACEPTADA [X_X]";
+                throw new IllegalArgumentException(
+                        "[ERROR] Una devolución RECHAZADA solo puede cambiar a ACEPTADA [X_X] ..."
+                );
             }
         }
 
 
-        // -------------------------------------------------
-        // COMPLETADA:
-        // estado final, no puede modificarse
-        // -------------------------------------------------
+        // COMPLETADA = ESTADO FINAL
 
         if(estadoActual == EstadoDevolucion.COMPLETADA){
 
-            return "[ERROR] La devolución ya fue COMPLETADA [X_X]";
+            throw new IllegalArgumentException(
+                    "[ERROR] La devolución ya fue COMPLETADA [X_X] ..."
+            );
         }
 
 
         // =====================================================
-        // === SI PASA TODAS LAS VALIDACIONES ===
+        // ACTUALIZAR ESTADO
         // =====================================================
-
-        // Se actualiza el estado
 
         devolucion.setEstado(nuevoEstado);
 
-        // Guardamos cambios en BD
-
         repository.save(devolucion);
 
-        // Si la devolución se completa,
-        // actualizar pedido a REEMBOLSADO
 
-        if(nuevoEstadoDTO.getEstado()
-                == EstadoDevolucion.COMPLETADA){
+        // =====================================================
+        // SI LA DEVOLUCIÓN SE COMPLETA
+        // ACTUALIZAMOS PEDIDO -> REEMBOLSADO
+        // =====================================================
 
-            String urlActualizar =
+        if(nuevoEstado == EstadoDevolucion.COMPLETADA){
 
-                    "http://localhost:8085/pedidos/"
-                    + devolucion.getPedidoId()
-                    + "/reembolsado";
+            try{
 
-            RestTemplate restTemplate =
-                    new RestTemplate();
+                String urlActualizar =
 
-            restTemplate.put(urlActualizar, null);
+                        "http://localhost:8085/pedidos/"
+                        + devolucion.getPedidoId()
+                        + "/reembolsado";
 
+                RestTemplate restTemplate =
+                        new RestTemplate();
+
+                restTemplate.put(urlActualizar, null);
+
+            }catch(Exception e){
+
+                throw new RuntimeException(
+                        "[ERROR] No se pudo actualizar el pedido a REEMBOLSADO [X_X] ..."
+                );
+            }
         }
-        
-
 
         return "[+] Estado actualizado correctamente";
     }
 
-    // -- (DELETE) MÉTODO ELIMINAR DEVOLUCION -- //
+
+    // === DELETE: ELIMINAR DEVOLUCIÓN === //
 
     public String eliminar(Integer id) {
 
-        List<Devolucion> listaDevoluciones = repository.findAll();
+        // Validamos existencia
 
-        for (Devolucion devolucion : listaDevoluciones) {
-            if (devolucion.getId().equals(id)) {
-                repository.deleteById(id);
-                return "[+] Devolucion Eliminada de la Base de Datos ... ";
-            }
+        Optional<Devolucion> devolucionOpt =
+                repository.findById(id);
+
+        if(devolucionOpt.isEmpty()){
+
+            throw new NoSuchElementException(
+                    "[ERROR] Devolución No Encontrada [X_X] ..."
+            );
         }
 
-        return "[ERROR] Devolucion No Encontrada [X_X] ... ";
+        // Eliminamos devolución
+
+        repository.deleteById(id);
+
+        return "[+] Devolución eliminada correctamente";
     }
 
 }
