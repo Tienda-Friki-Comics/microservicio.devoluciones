@@ -3,6 +3,7 @@ package com.tiendafriki.devoluciones;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.NoSuchElementException;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -55,48 +56,72 @@ public class ManejadorErrores {
 
     }
 
-    // Manejo de errores para ENUM inválidos
+    @ExceptionHandler(IllegalArgumentException.class)
 
-    @ExceptionHandler(
-            org.springframework.http.converter.HttpMessageNotReadableException.class
-    )
-    public ResponseEntity<ErrorDTO> manejarErrorEnum(
-            Exception ex,
-            HttpServletRequest request
-    ){
-
-        ErrorDTO error = new ErrorDTO(
-
-                LocalDateTime.now(),
-                400,
-                "[ERROR] Estado inválido. Valores permitidos: "
-                        + "PENDIENTE, ACEPTADA, RECHAZADA, "
-                        + "EN_PROCESO, COMPLETADA",
-                null,
-                request.getRequestURI()
-
-        );
-
-        return ResponseEntity.badRequest().body(error);
-    }
-
-    // Manejo de errores GENERALES
-    @ExceptionHandler(Exception.class)
-    public ResponseEntity<ErrorDTO> manejarErroresGenerales(
-            Exception ex,
+    public ResponseEntity<ErrorDTO> ErrorSolicitud(
+            IllegalArgumentException ex,
             HttpServletRequest request) {
 
         ErrorDTO error = new ErrorDTO(
 
-                LocalDateTime.now(),                               // fecha y hora
-                500,                                       // status HTTP
-                "[-] Error interno del servidor [x_x]",  // mensaje de error de servidor
-                null,                                    // no hay errores por campo
-                request.getRequestURI()                          // endpoint donde ocurrió
+                LocalDateTime.now(),
 
-        );
+                400,
 
-        return ResponseEntity.status(500).body(error);
+                // MOSTRAMOS EL MENSAJE REAL
+                // enviado desde el service
+
+                ex.getMessage(),
+
+                null,
+
+                request.getRequestURI());
+
+        return ResponseEntity.badRequest().body(error);
     }
+
+    @ExceptionHandler(NoSuchElementException.class)
+    public ResponseEntity<ErrorDTO> manejarErroresNoEncontrado(
+            NoSuchElementException ex,
+            HttpServletRequest request) {
+
+        Map<String, String> errores = new HashMap<>();
+        errores.put("error", ex.getMessage());
+
+        ErrorDTO errorDTO = new ErrorDTO(
+                LocalDateTime.now(),
+                404,
+                "[ERROR] Recurso No Encontrado [X_X]",
+                errores,
+                request.getRequestURI());
+
+        return ResponseEntity.status(404).body(errorDTO);
+
+    }
+
+    @ExceptionHandler(RuntimeException.class)
+
+        public ResponseEntity<ErrorDTO> manejarErrorInterno(
+                RuntimeException ex,
+                HttpServletRequest request) {
+
+        Map<String, String> errores = new HashMap<>();
+
+        errores.put("error", ex.getMessage());
+
+        ErrorDTO errorDTO = new ErrorDTO(
+
+                LocalDateTime.now(),
+
+                500,
+
+                "[ERROR] Error Interno del Servidor [X_X]",
+
+                errores,
+
+                request.getRequestURI());
+
+        return ResponseEntity.status(500).body(errorDTO);
+        }
 
 }

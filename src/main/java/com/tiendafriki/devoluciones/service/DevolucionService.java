@@ -6,6 +6,7 @@ import java.util.NoSuchElementException;
 import java.util.Optional;
 
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestTemplate;
 
 import com.tiendafriki.devoluciones.Enum.EstadoDevolucion;
@@ -165,7 +166,16 @@ public class DevolucionService {
 
             throw e;
 
-        }catch(Exception e){
+        }
+        
+        catch (HttpClientErrorException.NotFound e) {
+
+            throw new IllegalArgumentException(
+        "[ERROR] El pedido ingresado es invalido o no existe [X_X] ...");
+
+        }
+        
+        catch(Exception e){
 
             // Error real de conexión
 
